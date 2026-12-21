@@ -34,11 +34,13 @@ import pandas as pd
 import sklearn
 from scipy.stats import loguniform, randint, uniform
 from sklearn.base import BaseEstimator
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
+    brier_score_loss,
     confusion_matrix,
     f1_score,
     precision_score,
@@ -72,7 +74,7 @@ logger = get_logger(__name__)
 
 DECISION_THRESHOLD = 0.5
 
-try:  # XGBoost is an optional (bonus) dependency
+try:  # XGBoost is an optional dependency
     from xgboost import XGBClassifier
 except ImportError:  # pragma: no cover
     XGBClassifier = None
@@ -196,8 +198,53 @@ def evaluate_model(pipeline: Pipeline, X_test: pd.DataFrame, y_test: pd.Series) 
         "recall": recall_score(y_test, predictions, zero_division=0),
         "f1": f1_score(y_test, predictions, zero_division=0),
         "roc_auc": roc_auc_score(y_test, probabilities),
+        "brier_score": brier_score_loss(y_test, probabilities),
         "_probabilities": probabilities,
         "_predictions": predictions,
+    }
+
+
+def calibrate_model(
+    pipeline: Pipeline,
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    method: str = "sigmoid",
+    cv_folds: int = 5,
+) -> CalibratedClassifierCV:
+    """Wrap a pipeline with cross-validated Platt/isotonic probability calibration."""
+    cv = StratifiedKFold(n_splits=cv_folds, shuffle=True, random_state=RANDOM_STATE)
+    calibrator = CalibratedClassifierCV(estimator=pipeline, method=method, cv=cv)
+    calibrator.fit(X_train, y_train)
+    return calibrator
+
+
+def optimize_cost_threshold(
+    y_true: pd.Series | np.ndarray,
+    probabilities: np.ndarray,
+    fn_cost: float = 100_000.0,
+    fp_cost: float = 10_000.0,
+    num_steps: int = 91,
+) -> dict[str, float]:
+    """Select the probability threshold minimizing expected HR cost (FN vs FP)."""
+    y_arr = np.asarray(y_true)
+    probs = np.asarray(probabilities)
+    best_threshold = DECISION_THRESHOLD
+    best_cost = float("inf")
+
+    for threshold in np.linspace(0.05, 0.95, num_steps):
+        preds = (probs >= threshold).astype(int)
+        fn = int(((y_arr == 1) & (preds == 0)).sum())
+        fp = int(((y_arr == 0) & (preds == 1)).sum())
+        total_cost = fn * fn_cost + fp * fp_cost
+        if total_cost < best_cost:
+            best_cost = total_cost
+            best_threshold = float(threshold)
+
+    return {
+        "optimal_threshold": round(best_threshold, 3),
+        "expected_cost": float(best_cost),
+        "fn_cost": float(fn_cost),
+        "fp_cost": float(fp_cost),
     }
 
 
@@ -254,7 +301,7 @@ def explain_with_shap(pipeline: Pipeline, X_train: pd.DataFrame, X_test: pd.Data
         plt.close()
         logger.info("Saved plot -> %s", path)
         return True
-    except Exception as exc:  # SHAP is a bonus: never break training because of it
+    except Exception as exc:  # SHAP is optional: never break training because of it
         logger.warning("Skipping SHAP explanation (%s: %s)", type(exc).__name__, exc)
         return False
 
