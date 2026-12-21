@@ -172,7 +172,7 @@ FIELD_PARSERS: dict[str, Callable[[Any], Any]] = {
     "DistanceFromHome": parse_distance,
 }
 
-# Prompt text used by the console interface (same order as the assignment spec).
+# Prompt text used by the console interface.
 FIELD_PROMPTS: dict[str, str] = {
     "Age": "Age (years)",
     "Department": f"Department ({' / '.join(DEPARTMENTS)})",
