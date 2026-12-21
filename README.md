@@ -13,7 +13,7 @@ An end-to-end machine-learning project that predicts whether an employee is like
   * No data leakage: all imputers, scalers and encoders (and SMOTE, if used) are fitted inside a pipeline on training folds only.
   * Three models tuned with cross-validation, compared on five metrics, best one chosen on cross-validated score.
   * Strict input validation and clear errors for bad inputs, missing or corrupted model files.
-  * Bonus: Streamlit web app with a SQLite employee database, XGBoost, SHAP explanations, SMOTE option, 45 automated tests, executed notebook.
+  * Production-ready stack: 5-page Streamlit dashboard backed by SQLite, XGBoost, SHAP explainability, SMOTE option, automated `pytest` suite, and executed walkthrough notebook.
 
 ## Technologies Used
 
@@ -219,3 +219,27 @@ Add `--json` for machine-readable output. Exit codes: `0` success, `1` model/fil
 `streamlit run app.py` opens a five-page app (Overview, People, Risk radar, What-if lab, Model) with a light and a dark theme (toggle in the top bar, or `?theme=dark` in the URL). The workspace switcher in the top bar is presentational; the name and branding live in `ui/config.py`.
 
 **Deploy on Streamlit Community Cloud** (free): push the repo to GitHub, open share.streamlit.io, pick the repo, branch `main`, main file `app.py`. Commit `models/best_model.pkl`, `models/metrics.json`, `static/` and `.streamlit/config.toml`. Vercel is not suitable: it cannot run a long-lived Streamlit server. The SQLite file resets when the host restarts; the app re-seeds the sample employees.
+
+## FastAPI Inference Service & Docker
+
+In addition to the Streamlit dashboard, this repo includes a REST inference API (`api.py`) ready for containerization:
+
+```bash
+# Run locally
+pip install -r requirements.txt -r requirements-api.txt
+uvicorn api:app --reload --port 8000
+# OpenAPI docs: http://localhost:8000/docs
+
+# Or run with Docker
+docker build -t attrition-api .
+docker run -p 8000:8000 attrition-api
+```
+
+Endpoints: `GET /health`, `GET /model/info`, `POST /predict`, `POST /predict/batch`.
+
+## Probability Calibration & Cost-Based Thresholding
+
+`src/train_model.py` includes two production ML helpers:
+
+* `calibrate_model(pipeline, X_train, y_train, method="sigmoid")`: applies cross-validated Platt scaling (`CalibratedClassifierCV`) to restore realistic attrition probabilities when models are trained with `class_weight="balanced"`.
+* `optimize_cost_threshold(y_true, probabilities, fn_cost=100_000, fp_cost=10_000)`: sweeps decision thresholds to minimize expected HR cost (missed leaver vs. unnecessary retention intervention).
