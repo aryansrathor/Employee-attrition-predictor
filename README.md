@@ -3,7 +3,7 @@
 [![Tests](https://github.com/aryansrathor/Employee-attrition-predictor/actions/workflows/tests.yml/badge.svg)](https://github.com/aryansrathor/Employee-attrition-predictor/actions/workflows/tests.yml)
 
 **Live Dashboard:** https://employee-attrition-predictor-wvpehbn27uqvhrjdaukira.streamlit.app/  
-**Live API Docs (Swagger):** https://employee-attrition-predictor-dj2v.onrender.com/docs *(Render free tier may take ~30s on cold start)*
+**Live API Docs (Swagger):** https://employee-attrition-predictor-dj2v.onrender.com/docs *(Render free tier may take 30s on cold start)*
 
 Binary classification pipeline and web tool for scoring employee attrition risk, inspecting per-employee drivers, and simulating retention interventions. Includes a Streamlit dashboard backed by SQLite, a FastAPI inference service with Docker support, and a CLI predictor.
 
